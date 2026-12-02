@@ -1,0 +1,121 @@
+name: JobWatch
+
+# Runs every 3 hours, 24/7, on GitHub's servers (your PC can be off).
+# State (the job database) lives on the `data` branch, which GitHub Pages also serves as your dashboard.
+on:
+  schedule:
+    - cron: "7 */3 * * *"          # minute 7 of every 3rd hour (UTC); GitHub may delay it by a few minutes
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = normal | check = test every source, send nothing | debug = inspect one scraper"
+        type: choice
+        options: [run, check, debug]
+        default: run
+      company:
+        description: "Company name exactly as in config.yaml (debug mode only)"
+        required: false
+        default: ""
+
+concurrency:
+  group: jobwatch
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JOBWATCH_DB: ${{ github.workspace }}/site/jobwatch.db
+      JOBWATCH_EMAIL_USER: ${{ secrets.JOBWATCH_EMAIL_USER }}
+      JOBWATCH_EMAIL_PASS: ${{ secrets.JOBWATCH_EMAIL_PASS }}
+      JOBWATCH_EMAIL_TO: ${{ secrets.JOBWATCH_EMAIL_TO }}
+      JOBWATCH_TELEGRAM_TOKEN: ${{ secrets.JOBWATCH_TELEGRAM_TOKEN }}
+      JOBWATCH_TELEGRAM_CHAT: ${{ secrets.JOBWATCH_TELEGRAM_CHAT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Chromium
+        run: playwright install --with-deps chromium
+
+      - name: Restore state from the data branch
+        run: |
+          mkdir -p site
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth=1 origin data
+            git archive FETCH_HEAD | tar -x -C site
+            echo "restored state: $(ls site | tr '\n' ' ')"
+          else
+            echo "no data branch yet: this is the first run"
+          fi
+
+      - name: Run (search, alert, update dashboard data)
+        if: github.event_name == 'schedule' || inputs.mode == 'run'
+        run: python jobwatch.py --once --export site
+
+      - name: Check every source (no alerts sent)
+        if: inputs.mode == 'check'
+        run: python jobwatch.py --check
+
+      - name: Debug one scraper
+        if: inputs.mode == 'debug'
+        env:
+          COMPANY: ${{ inputs.company }}
+        run: python jobwatch.py --debug-scrape "$COMPANY"
+
+      - name: Upload debug screenshot
+        if: inputs.mode == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-screenshot
+          path: debug_*.png
+          if-no-files-found: ignore
+
+      - name: Publish state and dashboard (data branch)
+        if: always() && (github.event_name == 'schedule' || inputs.mode == 'run')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -f site/jobwatch.db ] || { echo "no database, nothing to publish"; exit 0; }
+          python -c "import sqlite3; c=sqlite3.connect('site/jobwatch.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()"
+          rm -f site/jobwatch.db-wal site/jobwatch.db-shm
+          cd site
+          rm -rf .git
+          git init -q -b data
+          git config user.name "jobwatch-bot"
+          git config user.email "jobwatch-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "state $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+
+      - name: Alert me if the workflow itself failed
+        if: failure() && (github.event_name == 'schedule' || inputs.mode == 'run')
+        run: python jobwatch.py --alert "JobWatch workflow failed. Details - ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Keepalive (GitHub pauses schedules after 60 days without repo activity)
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 3888000 ]; then
+            git config user.name "jobwatch-bot"
+            git config user.email "jobwatch-bot@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keepalive"
+            git push
+          fi

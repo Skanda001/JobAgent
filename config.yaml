@@ -1,0 +1,332 @@
+# ====================================================================================
+# JobWatch settings
+# Secrets (email password, Telegram token) are NOT stored here: they live in GitHub
+# Actions secrets (see README). Your email address is a secret too, so a public repo
+# never exposes it.
+# ====================================================================================
+interval_hours: 3          # informational: the real schedule is the cron line in .github/workflows/watch.yml
+threads: 6                 # parallel API fetches
+browser_workers: 3         # parallel headless browsers for scraped companies
+max_per_alert: 60          # max roles per email/Telegram message (the rest follow next run)
+
+email:
+  enabled: true            # needs the JOBWATCH_EMAIL_* secrets
+  smtp_host: smtp.gmail.com
+  smtp_port: 465
+telegram:
+  enabled: false           # optional instant phone push (needs JOBWATCH_TELEGRAM_* secrets)
+
+# ---------------------------------------------------------------- what counts as a match
+# A role matches if its TITLE contains any include term, none of the exclude terms, and
+# (when the posting shows a location) one of the locations below.
+keywords_include:
+  - sde
+  - swe
+  - software engineer
+  - software developer
+  - software development engineer
+  - software intern
+  - intern
+  - internship
+  - graduate
+  - new grad
+  - fresher
+  - associate engineer
+  - member of technical staff
+  - mts
+  - ai engineer
+  - ml engineer
+  - machine learning
+  - data scientist
+  - applied scientist
+  - ai/ml
+  - genai
+  - generative ai
+  - llm
+  - nlp
+  - computer vision
+  - full stack
+  - fullstack
+  - backend
+  - frontend
+  - back end
+  - front end
+  - python developer
+  - mern
+  - devops
+  - cloud engineer
+  - site reliability
+  - data engineer
+  - platform engineer
+  - research engineer
+  - robotics
+  - software
+
+keywords_exclude:
+  - senior
+  - sr
+  - staff
+  - principal
+  - lead
+  - manager
+  - director
+  - head of
+  - architect
+  - vp
+  - distinguished
+  - sde ii
+  - sde iii
+  - sde 2
+  - sde 3
+  - engineer ii
+  - engineer iii
+  - engineer 2
+  - engineer 3
+  - engineer iv
+  - developer ii
+  - developer iii
+  - recruiter
+  - sales
+  - marketing
+  - hr
+  - legal
+  - finance
+  - mechanical
+  - civil
+  - electrical
+  - technician
+  - mba
+  - phd
+
+# Titles containing these are tagged FRESHER/INTERN (highlighted, sorted first).
+fresher_signals:
+  - intern
+  - internship
+  - trainee
+  - graduate
+  - new grad
+  - fresher
+  - entry level
+  - entry-level
+  - early career
+  - early careers
+  - university
+  - campus
+  - junior
+  - associate
+  - sde 1
+  - sde-1
+  - sde i
+  - sde1
+  - engineer 1
+  - engineer i
+  - engineer-1
+  - developer 1
+  - developer i
+  - analyst
+
+locations:
+  - india
+  - bengaluru
+  - bangalore
+  - hyderabad
+  - pune
+  - chennai
+  - mumbai
+  - gurgaon
+  - gurugram
+  - noida
+  - delhi
+  - remote
+
+# ====================================================================================
+# SOURCES
+#   priority: true  -> your priority companies: alerts show them first, tagged PRIORITY,
+#                      with a star on the dashboard. Everything else is still alerted.
+#   ats: amazon | workday | greenhouse | lever | ashby | smartrecruiters   (public JSON APIs)
+#   ats: browser    -> headless-browser scraper for sites without a feed (see scraper.py)
+#
+# IMPORTANT: I wrote these endpoints/URLs from memory and could not test them against the
+# live sites. After pushing to GitHub, run the workflow once in "check" mode: it prints a
+# table of which sources work. Fix or disable (enabled: false) the ones that fail, using
+# "debug" mode for scraped sites (it uploads a screenshot and lists what it found).
+# Tip for scraped sites: put your filters (location, keyword) in the search URL itself.
+# ====================================================================================
+companies:
+  # ---------------- priority: sites with a public feed ----------------
+  - {name: Amazon,               ats: amazon, loc: India, country: IND, priority: true}
+  - {name: Adobe,                ats: workday, tenant: adobe,      wd: wd5,  site: external_experienced, priority: true}
+  - {name: Salesforce,           ats: workday, tenant: salesforce, wd: wd12, site: External_Career_Site, priority: true}
+  - {name: NVIDIA,               ats: workday, tenant: nvidia,     wd: wd5,  site: NVIDIAExternalCareerSite, priority: true}
+  - {name: Walmart Global Tech,  ats: workday, tenant: walmart,    wd: wd504, site: WalmartExternal, priority: true}
+  - {name: Mastercard,           ats: workday, tenant: mastercard, wd: wd1,  site: CorporateCareers, priority: true}
+  - {name: Intel,                ats: workday, tenant: intel,      wd: wd1,  site: External, priority: true}
+  - {name: Broadcom (VMware),    ats: workday, tenant: broadcom,   wd: wd1,  site: External_Career, priority: true}
+  - {name: Wells Fargo,          ats: workday, tenant: wf,         wd: wd1,  site: WellsFargoJobs, priority: true}
+
+  # ---------------- popular / top companies on public boards (not priority) ----------------
+  - {name: Stripe,               ats: greenhouse, token: stripe}
+  - {name: Databricks,           ats: greenhouse, token: databricks}
+  - {name: Cloudflare,           ats: greenhouse, token: cloudflare}
+  - {name: Airbnb,               ats: greenhouse, token: airbnb}
+  - {name: Pinterest,            ats: greenhouse, token: pinterest}
+  - {name: Coinbase,             ats: greenhouse, token: coinbase}
+  - {name: Figma,                ats: greenhouse, token: figma}
+  - {name: Postman,              ats: workday, tenant: postman, wd: wd108, site: careers}
+  - {name: Razorpay,             ats: greenhouse, token: razorpaysoftwareprivatelimited}
+  # More examples (uncomment and edit):
+  # - {name: Some Startup,       ats: lever,           token: somestartup}
+  # - {name: Another Startup,    ats: ashby,           token: anotherstartup}
+  # - {name: Some Company,       ats: smartrecruiters, token: SomeCompany}
+
+  # ---------------- priority: scraped with a headless browser ----------------
+  - name: Google
+    ats: browser
+    priority: true
+    urls:
+      - "https://www.google.com/about/careers/applications/jobs/results/?location=India&q=software%20engineer&target_level=EARLY"
+      - "https://www.google.com/about/careers/applications/jobs/results/?location=India&target_level=INTERN_AND_APPRENTICE"
+  - name: Microsoft
+    ats: browser
+    priority: true
+    urls:
+      - "https://apply.careers.microsoft.com/careers?query=software%20engineer&location=India&sort_by=timestamp"
+      - "https://apply.careers.microsoft.com/careers?query=intern&location=India&sort_by=timestamp"
+  - name: Qualcomm
+    ats: browser
+    priority: true
+    urls: ["https://careers.qualcomm.com/careers?query=software&location=India"]
+  - name: Atlassian
+    ats: browser
+    priority: true
+    link_re: "/company/careers/details/"
+    urls: ["https://www.atlassian.com/company/careers/all-jobs?team=Engineering&location=India"]
+  - name: Uber
+    ats: browser
+    priority: true
+    url_template: "https://iaziqy.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/UberCareers/job/{id}"
+    urls: ["https://iaziqy.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/UberCareers/jobs?keyword=software&location=India"]
+  - name: Goldman Sachs
+    ats: browser
+    priority: true
+    urls: ["https://higher.gs.com/results?LOCATION=Bengaluru&SEARCH=software"]
+  - name: Morgan Stanley
+    ats: browser
+    priority: true
+    urls: ["https://morganstanley.eightfold.ai/careers?query=software%20engineer&location=India"]
+  - name: Intuit
+    ats: browser
+    priority: true
+    urls: ["https://jobs.intuit.com/search-jobs?k=software&l=India"]
+  - name: Oracle
+    ats: browser
+    priority: true
+    urls: ["https://careers.oracle.com/jobs/#en/sites/jobsearch/requisitions?keyword=software%20engineer&location=India"]
+  - name: SAP
+    ats: browser
+    priority: true
+    urls: ["https://jobs.sap.com/search/?q=software&locationsearch=India"]
+  - name: Cisco
+    ats: browser
+    priority: true
+    urls: ["https://careers.cisco.com/global/en/search-results?keywords=software"]
+  - name: PayPal
+    ats: browser
+    priority: true
+    urls: ["https://paypal.eightfold.ai/careers?query=software%20engineer&location=India"]
+  - name: Flipkart
+    ats: browser
+    priority: true
+    url_template: "https://flipkart.turbohire.co/dashboardv2?orgId=4d757ba0-3d57-448a-b82c-238ed87ac90f&jobId={id}"
+    urls: ["https://flipkart.turbohire.co/dashboardv2?orgId=4d757ba0-3d57-448a-b82c-238ed87ac90f"]
+  - name: Visa
+    ats: browser
+    priority: true
+    wait_selector: "[data-automation-id='jobTitle']"
+    urls: ["https://visa.wd5.myworkdayjobs.com/Visa?q=software"]
+  - name: American Express
+    ats: browser
+    priority: true
+    enabled: false  # blocks headless Chromium on aexp.eightfold.ai
+    urls: ["https://aexp.eightfold.ai/careers?query=software%20engineer&location=India"]
+  - name: JPMorgan Chase
+    ats: browser
+    priority: true
+    urls: ["https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs?keyword=software%20engineer&location=India"]
+  - name: Barclays
+    ats: browser
+    priority: true
+    urls: ["https://search.jobs.barclays/search-jobs?k=software&l=India"]
+  - name: Deutsche Bank
+    ats: browser
+    priority: true
+    urls:
+      - "https://careers.db.com/professionals/search-roles/#/professional/"
+      - "https://careers.db.com/students-and-graduates/search-programmes/#/graduate/"
+  - name: Texas Instruments
+    ats: browser
+    priority: true
+    urls: ["https://careers.ti.com/en/sites/CX/jobs?keyword=software&location=India"]
+  - name: Accenture
+    ats: browser
+    priority: true
+    urls: ["https://www.accenture.com/in-en/careers/jobsearch?jk=software&sb=1&vw=0&is_rj=0&pg=1"]
+  - name: Capgemini
+    ats: browser
+    priority: true
+    urls: ["https://www.capgemini.com/in-en/careers/join-capgemini/job-search/?search=software&country_code=in-en"]
+  - name: Cognizant
+    ats: browser
+    priority: true
+    urls: ["https://careers.cognizant.com/india-en/jobs/?keyword=software"]
+  - name: Infosys
+    ats: browser
+    priority: true
+    enabled: false  # blocked by bot protection (Akamai Access Denied)
+    urls: ["https://career.infosys.com/joblist"]
+  - name: TCS
+    ats: browser
+    priority: true
+    url_template: "https://ibegin.tcsapps.com/candidate/next/en-IN/job/{id}"
+    urls: ["https://ibegin.tcsapps.com/"]
+  - name: Wipro
+    ats: browser
+    priority: true
+    urls: ["https://careers.wipro.com/search/?q=software&locationsearch=India"]
+  - name: Deloitte
+    ats: browser
+    priority: true
+    urls: ["https://southasiacareers.deloitte.com/search/?q=software&locationsearch=India"]
+  - name: EY
+    ats: browser
+    priority: true
+    urls: ["https://careers.ey.com/ey/search/?q=software&locationsearch=India"]
+  - name: KPMG
+    ats: browser
+    priority: true
+    url_template: "https://ejgk.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_3/job/{id}"
+    urls:
+      - "https://ejgk.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_3/jobs?keyword=software&location=India"
+      - "https://ejgk.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_3001/jobs?keyword=software&location=India"
+  - name: HCLTech
+    ats: browser
+    priority: true
+    enabled: false  # blocked by bot protection / connection reset in headless browser
+    urls: ["https://www.hcltech.com/careers/careers-in-india"]
+  - name: LTIMindtree
+    ats: browser
+    priority: true
+    url_template: "https://ltimindtree.ripplehire.com/candidate/?token=xviyQvbnyYZdGtozXoNm&lang=en&source=CAREERSITE#detail/job/{id}"
+    urls: ["https://ltimindtree.ripplehire.com/candidate/?token=xviyQvbnyYZdGtozXoNm&lang=en&source=CAREERSITE#list/geo=India"]
+
+  # ---------------- popular / top companies, scraped (not priority) ----------------
+  - name: Apple
+    ats: browser
+    urls: ["https://jobs.apple.com/en-in/search?search=software%20engineer&sort=newest&location=india-INDC"]
+  - name: Meta
+    ats: browser
+    wait_selector: "a[href*='/profile/job_details/']"
+    urls: ["https://www.metacareers.com/jobs?q=software%20engineer"]
+  - name: Netflix
+    ats: browser
+    urls: ["https://explore.jobs.netflix.net/careers?query=software&location=India"]

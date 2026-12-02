@@ -1,0 +1,8 @@
+.env
+*.db
+*.db-wal
+*.db-shm
+.jobwatch.lock
+site/
+debug_*.png
+__pycache__/
