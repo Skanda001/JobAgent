@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobWatch</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1a1d23;--mute:#6b7280;--line:#e5e7eb;--acc:#2563eb;--ok:#0a7d4f;--warn:#b45309;--bad:#b91c1c;--star:#c47f00}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e8eaed;--mute:#9aa0aa;--line:#262b35;--acc:#6ea0ff;--ok:#4cc38a;--warn:#e0a458;--bad:#f07178;--star:#f0b84a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+h1{font-size:18px;margin:0}.sub{color:var(--mute);font-size:12px}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:16px 20px;max-width:1300px;margin:0 auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card b{display:block;font-size:22px}.card span{color:var(--mute);font-size:12px}
+.tabs{display:flex;gap:6px;margin:14px 0 10px;flex-wrap:wrap;align-items:center}
+.tab{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}tr:last-child td{border-bottom:0}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(10,125,79,.14);color:var(--ok);margin-left:6px;white-space:nowrap}
+.star{color:var(--star)}
+.warnbox{background:rgba(180,83,9,.12);border:1px solid var(--warn);color:var(--warn);padding:10px 12px;border-radius:10px;margin-bottom:12px}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:20;max-width:360px}
+.toast{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.18);cursor:pointer}
+.toast small{color:var(--mute);display:block}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+dialog label{display:block;margin:8px 0 2px;font-size:12px;color:var(--mute)}dialog input,dialog select{width:100%}
+.row{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+.foot{color:var(--mute);font-size:12px;margin-top:14px}
+@media(max-width:700px){th:nth-child(3),td:nth-child(3){display:none}}
+</style></head><body>
+<header>
+  <div><h1>JobWatch</h1><div class="sub" id="runinfo">loading...</div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="btnNotif">Desktop alerts</button>
+    <button id="btnAdd">+ Log an application</button>
+    <button id="btnExport">Export tracker</button>
+    <button id="btnImport">Import tracker</button>
+    <input type="file" id="file" accept="application/json" hidden>
+  </div>
+</header>
+<main>
+  <div id="stale"></div>
+  <div class="cards" id="cards"></div>
+  <div class="tabs">
+    <span class="tab on" data-t="openings">Openings</span>
+    <span class="tab" data-t="applications">My applications</span>
+    <span class="tab" data-t="health">Source health</span>
+    <input id="q" placeholder="Search company / role / location" style="margin-left:auto;min-width:220px">
+    <label><input type="checkbox" id="fresher"> fresher/intern</label>
+    <label><input type="checkbox" id="priority"> priority companies</label>
+  </div>
+  <div id="view"></div>
+  <div class="foot">Your application tracker is stored in this browser only. Use Export / Import to move it between devices or keep a backup.</div>
+</main>
+<div id="toasts"></div>
+<dialog id="dlg"><form method="dialog" id="addForm">
+  <h3 style="margin:0 0 6px">Log an application</h3>
+  <label>Company</label><input name="company" required>
+  <label>Role</label><input name="title" required>
+  <label>Link</label><input name="url">
+  <label>Location</label><input name="location">
+  <label>Status</label><select name="status"><option>applied</option><option>interview</option><option>offer</option><option>rejected</option></select>
+  <label>Notes</label><input name="notes">
+  <div class="row"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="ok">Save</button></div>
+</form></dialog>
+<script>
+const LS='jobwatch.v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST=['new','saved','applied','interview','offer','rejected','ignored'];
+const TRACKED=['applied','interview','offer','rejected'];
+let data={jobs:[],health:[],last_run:null,interval_hours:3,generated:null};
+let tab='openings';
+let st=loadState();
+
+function loadState(){try{const x=JSON.parse(localStorage.getItem(LS)||'null');if(x&&x.apps)return x}catch(e){}return{apps:{},seen:[],init:false}}
+function saveState(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
+const ago=t=>{if(!t)return'never';const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+const day=t=>t?new Date(t).toLocaleDateString():'';
+const statusOf=id=>(st.apps[id]&&st.apps[id].status)||'new';
+
+function toast(n){
+  const d=document.createElement('div');d.className='toast';
+  d.innerHTML='<b>'+esc(n.title)+'</b>'+(n.body?'<small>'+esc(n.body)+'</small>':'')+(n.url?'<a target="_blank" rel="noopener" href="'+esc(n.url)+'">Open posting</a>':'');
+  d.onclick=e=>{if(e.target.tagName!=='A')d.remove()};
+  $('#toasts').appendChild(d);setTimeout(()=>d.remove(),25000);
+  if('Notification' in window&&Notification.permission==='granted'&&n.title)new Notification(n.title,{body:n.body||''});
+}
+
+function detectNew(){
+  const seen=new Set(st.seen);
+  if(!st.init){
+    st.init=true;st.seen=data.jobs.map(j=>j.id);saveState();
+    if(data.jobs.length)toast({title:data.jobs.length+' openings loaded',body:'New ones will pop up here while this tab is open'});
+    return;
+  }
+  const fresh=data.jobs.filter(j=>!seen.has(j.id));
+  fresh.sort((a,b)=>(b.priority-a.priority)||(b.fresher-a.fresher));
+  fresh.slice(0,8).forEach(j=>toast({title:(j.priority?'⭐ ':'')+(j.fresher?'🎓 ':'')+j.company+': '+j.title,body:j.location,url:j.url}));
+  if(fresh.length>8)toast({title:'+'+(fresh.length-8)+' more new openings'});
+  if(fresh.length){st.seen=st.seen.concat(fresh.map(j=>j.id)).slice(-8000);saveState();document.title='('+fresh.length+') JobWatch'}
+}
+
+async function refresh(first){
+  try{
+    const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error(r.status);
+    data=await r.json();
+  }catch(e){$('#runinfo').textContent='Could not load data.json yet (the first workflow run must finish).';return}
+  detectNew();renderTop();render();
+}
+
+function renderTop(){
+  const today=new Date().toDateString();
+  const open=data.jobs.filter(j=>['new','saved'].includes(statusOf(j.id)));
+  const apps=Object.values(st.apps).filter(a=>TRACKED.includes(a.status));
+  const c=[['New today',data.jobs.filter(j=>new Date(j.first_seen).toDateString()===today).length],
+           ['Open roles',open.length],['Fresher / intern',open.filter(j=>j.fresher).length],
+           ['Priority companies',open.filter(j=>j.priority).length],['Applied',apps.length],
+           ['Interviews',apps.filter(a=>a.status==='interview').length],['Offers',apps.filter(a=>a.status==='offer').length]];
+  $('#cards').innerHTML=c.map(x=>'<div class="card"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');
+  const r=data.last_run;
+  $('#runinfo').textContent=r?('Updated '+ago(data.generated)+' · '+(r.summary||'')+' · checks every '+data.interval_hours+' h'):'No run yet';
+  const age=(Date.now()-new Date(data.generated))/3600e3;
+  $('#stale').innerHTML=age>data.interval_hours*2+1?'<div class="warnbox">Data is '+Math.round(age)+' h old. The scheduled workflow may be paused or failing: open the repository\'s Actions tab.</div>':'';
+}
+
+function statusSel(id,cur){return '<select data-id="'+esc(id)+'">'+ST.map(x=>'<option '+(x===cur?'selected':'')+'>'+x+'</option>').join('')+'</select>'}
+function render(){
+  if(tab==='health'){
+    const h=data.health||[];
+    $('#view').innerHTML=h.length?'<table><tr><th>Source</th><th>Last OK</th><th>Matches</th><th>Fail streak</th><th>Last error</th></tr>'+h.map(x=>'<tr><td>'+esc(x.source)+'</td><td>'+ago(x.last_ok)+'</td><td>'+x.last_count+'</td><td class="'+(x.fail_streak?'bad':'ok')+'">'+x.fail_streak+'</td><td>'+esc(x.last_error||'')+'</td></tr>').join('')+'</table>':'<div class="empty">No runs yet.</div>';
+    return;
+  }
+  const q=$('#q').value.toLowerCase();
+  const f=j=>(!q||(j.company+' '+j.title+' '+(j.location||'')).toLowerCase().includes(q))&&(!$('#fresher').checked||j.fresher)&&(!$('#priority').checked||j.priority);
+  if(tab==='openings'){
+    let js=data.jobs.filter(j=>['new','saved'].includes(statusOf(j.id))&&f(j));
+    js.sort((a,b)=>(b.priority-a.priority)||(new Date(b.first_seen)-new Date(a.first_seen)));
+    const shown=js.slice(0,400);
+    $('#view').innerHTML=shown.length?'<table><tr><th>Company</th><th>Role</th><th>Location</th><th>Found</th><th>Status</th></tr>'+shown.map(j=>
+      '<tr><td>'+(j.priority?'<span class="star">★</span> ':'')+'<b>'+esc(j.company)+'</b></td><td><a target="_blank" rel="noopener" href="'+esc(j.url)+'">'+esc(j.title)+'</a>'+(j.fresher?'<span class="tag">fresher/intern</span>':'')+'</td><td>'+esc(j.location)+'</td><td>'+ago(j.first_seen)+'</td><td>'+statusSel(j.id,statusOf(j.id))+'</td></tr>').join('')+'</table>'+(js.length>shown.length?'<div class="foot">Showing the first 400 of '+js.length+'. Use search or filters.</div>':''):'<div class="empty">Nothing matches.</div>';
+  }else{
+    const apps=Object.entries(st.apps).filter(([id,a])=>TRACKED.includes(a.status)&&(!q||(a.company+' '+a.title).toLowerCase().includes(q)));
+    apps.sort((a,b)=>String(b[1].applied_on).localeCompare(String(a[1].applied_on)));
+    $('#view').innerHTML=apps.length?'<table><tr><th>Company</th><th>Role</th><th>Location</th><th>Applied</th><th>Status</th><th>Notes</th></tr>'+apps.map(([id,a])=>
+      '<tr><td><b>'+esc(a.company)+'</b></td><td>'+(a.url?'<a target="_blank" rel="noopener" href="'+esc(a.url)+'">'+esc(a.title)+'</a>':esc(a.title))+'</td><td>'+esc(a.location)+'</td><td>'+esc(a.applied_on)+'</td><td>'+statusSel(id,a.status)+'</td><td><input data-note="'+esc(id)+'" value="'+esc(a.notes||'')+'" placeholder="notes" style="width:100%"></td></tr>').join('')+'</table>':'<div class="empty">No applications logged yet. Mark an opening as "applied" or use "+ Log an application".</div>';
+  }
+}
+
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.id){
+    const id=t.dataset.id,v=t.value,j=data.jobs.find(x=>x.id===id),a=st.apps[id]||{};
+    if(v==='new'&&!a.notes){delete st.apps[id]}
+    else{
+      st.apps[id]=Object.assign({company:'',title:'',url:'',location:''},j?{company:j.company,title:j.title,url:j.url,location:j.location}:{},a,{status:v});
+      if(TRACKED.includes(v)&&!st.apps[id].applied_on)st.apps[id].applied_on=new Date().toISOString().slice(0,10);
+    }
+    saveState();renderTop();render();
+  }else if(t.dataset.note){
+    const a=st.apps[t.dataset.note];if(a){a.notes=t.value;saveState()}
+  }
+});
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));t.classList.add('on');tab=t.dataset.t;render()});
+$('#q').oninput=()=>{clearTimeout(window._qt);window._qt=setTimeout(render,200)};
+$('#fresher').onchange=render;$('#priority').onchange=render;
+$('#btnNotif').onclick=()=>{if(!('Notification' in window)){toast({title:'Desktop alerts not supported in this browser'});return}Notification.requestPermission().then(p=>toast({title:'Desktop alerts '+p,body:'They work while this tab is open. Email/Telegram work when it is closed.'}))};
+$('#btnAdd').onclick=()=>$('#dlg').showModal();
+$('#addForm').onsubmit=e=>{
+  if(e.submitter.value!=='ok')return;
+  const d=Object.fromEntries(new FormData(e.target));
+  st.apps['m-'+Date.now()]=Object.assign({},d,{applied_on:new Date().toISOString().slice(0,10)});
+  saveState();e.target.reset();tab='applications';
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t==='applications'));
+  renderTop();render();
+};
+$('#btnExport').onclick=()=>{
+  const b=new Blob([JSON.stringify({apps:st.apps},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='jobwatch-tracker.json';a.click();
+};
+$('#btnImport').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+  try{const x=JSON.parse(await e.target.files[0].text());Object.assign(st.apps,x.apps||{});saveState();renderTop();render();toast({title:'Tracker imported'})}
+  catch(err){toast({title:'Could not read that file'})}
+};
+refresh(true);
+setInterval(refresh,5*60*1000);
+</script></body></html>
